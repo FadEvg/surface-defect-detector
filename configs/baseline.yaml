@@ -1,0 +1,23 @@
+# Базовый эксперимент: весь размеченный train, ResNet18 с ImageNet-весами.
+data_root: data/neu-cls
+image_size: 200
+val_fraction: 0.2
+test_fraction: 0.2
+
+backbone: resnet18
+pretrained: true
+freeze_backbone: false
+
+epochs: 10
+batch_size: 32
+lr: 0.0003
+weight_decay: 0.0001
+num_workers: 2
+
+# null — использовать всю обучающую выборку
+samples_per_class: null
+
+seed: 42
+device: auto
+run_name: baseline
+output_dir: reports

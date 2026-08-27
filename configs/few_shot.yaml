@@ -1,0 +1,26 @@
+# Малая обучающая выборка: 10 размеченных примеров на класс.
+# val и test остаются полными, поэтому метрики сравнимы с baseline.
+# Меняйте samples_per_class (5 / 10 / 25 / 50), чтобы построить кривую
+# «качество от числа размеченных примеров» — это и есть основной результат
+# для темы «детекция при малой обучающей выборке».
+data_root: data/neu-cls
+image_size: 200
+val_fraction: 0.2
+test_fraction: 0.2
+
+backbone: resnet18
+pretrained: true
+freeze_backbone: false
+
+epochs: 25
+batch_size: 16
+lr: 0.0003
+weight_decay: 0.0001
+num_workers: 2
+
+samples_per_class: 10
+
+seed: 42
+device: auto
+run_name: few_shot_10
+output_dir: reports
