@@ -1,5 +1,7 @@
 # Детекция дефектов поверхности деталей
 
+[![tests](https://github.com/FadEvg/surface-defect-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/FadEvg/surface-defect-detector/actions/workflows/tests.yml)
+
 Классификация дефектов поверхности по фотографии — базовая часть системы
 операционного контроля деталей после обработки на станках с ЧПУ.
 
@@ -10,9 +12,9 @@
 
 ## Статус
 
-Собран воспроизводимый baseline: обучение, оценка, инференс, тесты.
-Пайплайн проверен end-to-end. Дальше — прогон на NEU-CLS, кривая
-«качество от объёма выборки» и переход к сегментации дефекта.
+Модель обучается, оценивается и работает как HTTP-сервис в докере;
+тесты прогоняются автоматически на каждый push. Дальше — прогон на
+NEU-CLS, кривая «качество от объёма выборки» и переход к сегментации.
 
 ## Быстрый старт
 
@@ -21,25 +23,27 @@
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 
 # синтетический датасет: 4 класса по 60 изображений
 python scripts/make_synthetic.py --out data/synthetic --per-class 60
 
 # обучение
-PYTHONPATH=src python -m defects.train --config configs/baseline.yaml \
+python -m defects.train --config configs/baseline.yaml \
     --data-root data/synthetic --run-name demo --epochs 6
 
 # предсказание
-PYTHONPATH=src python -m defects.predict \
+python -m defects.predict \
     --checkpoint reports/demo/best.pt --input data/synthetic/scratch
 ```
 
 Тесты:
 
 ```bash
-pip install pytest && pytest
+pytest
 ```
+
+Тесты прогоняются автоматически на каждый push — см. бейдж выше.
 
 ### На реальных данных
 
@@ -49,8 +53,57 @@ pip install pytest && pytest
 
 ```bash
 python scripts/prepare_neu.py --src ~/Downloads/NEU-CLS --out data/neu-cls
-PYTHONPATH=src python -m defects.train --config configs/baseline.yaml
+python -m defects.train --config configs/baseline.yaml
 ```
+
+## Сервис
+
+Обученная модель поднимается как HTTP-сервис: фотография на вход, вердикт в JSON.
+Это и отличает систему контроля от скрипта в терминале.
+
+```bash
+make serve
+# или: MODEL_CHECKPOINT=reports/baseline/best.pt uvicorn defects.api:app --port 8000
+```
+
+| Эндпоинт | Что делает |
+|---|---|
+| `GET /` | простая форма — загрузить фотографию руками и посмотреть ответ |
+| `GET /health` | жив ли сервис, загружена ли модель, какие у неё классы |
+| `POST /predict` | multipart с полем `file`, отвечает JSON |
+
+```bash
+curl -F "file=@деталь.jpg" localhost:8000/predict
+```
+```json
+{"filename": "деталь.jpg", "label": "scratch", "confidence": 0.94,
+ "probs": {"clean": 0.01, "inclusion": 0.02, "pitting": 0.03, "scratch": 0.94}}
+```
+
+Если чекпоинта нет, сервис не падает: `/health` честно говорит `model_loaded: false`,
+а `/predict` отвечает 503 с объяснением, что делать.
+
+### В докере
+
+```bash
+make docker-build
+make docker-run     # веса подкладываются с хоста: -v $(PWD)/reports:/app/reports
+```
+
+Веса в образ не запекаются — модель меняется чаще, чем окружение, и её
+монтируют томом. Torch ставится отдельным слоем, поэтому правка кода
+не тянет его заново.
+
+## Сравнение прогонов
+
+```bash
+make summary
+```
+
+Собирает все `reports/*/metrics.json` в одну таблицу и пишет
+`reports/summary.md` и `summary.csv`. Отсюда берутся числа для кривой
+«качество от объёма выборки» — сравнивать эксперименты по папкам глазами
+не выйдет уже на пятом прогоне.
 
 ## Результаты
 
@@ -76,6 +129,10 @@ PYTHONPATH=src python -m defects.train --config configs/baseline.yaml
 ## Как устроено
 
 ```
+pyproject.toml     зависимости и метаданные пакета
+Makefile           короткие команды: install, test, train, serve, summary
+Dockerfile         образ с сервисом
+.github/workflows/ автопрогон тестов на каждый push
 configs/           параметры экспериментов (YAML), один файл — один прогон
   baseline.yaml    полная обучающая выборка
   few_shot.yaml    ограниченная выборка, val и test остаются полными
@@ -89,7 +146,9 @@ src/defects/
   train.py         цикл обучения, чекпоинт по лучшему val
   evaluate.py      метрики и матрица ошибок
   predict.py       инференс на файле или каталоге
-tests/             смоук-тесты пайплайна
+  api.py           HTTP-сервис вокруг обученной модели
+scripts/summarize_runs.py  сводная таблица по всем прогонам
+tests/             смоук-тесты пайплайна и сервиса
 ```
 
 Решения, которые стоит объяснить:
@@ -106,6 +165,7 @@ tests/             смоук-тесты пайплайна
 
 ## Что дальше
 
+- [x] HTTP-сервис, докер, автопрогон тестов в CI
 - [ ] прогон на NEU-CLS, заполнить таблицу результатов
 - [ ] кривая «качество от числа размеченных примеров»: 5 / 10 / 25 / 50 / все
 - [ ] сравнить с anomaly detection на MVTec AD — там дефектов в обучении нет вовсе

@@ -9,3 +9,7 @@ venv/
 .pytest_cache/
 .DS_Store
 *.pt
+
+*.egg-info/
+build/
+dist/
